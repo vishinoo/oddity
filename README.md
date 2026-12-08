@@ -1,21 +1,59 @@
-# Oddity: an open-source sports betting quant platform
+# Oddity
 
-**Search any NBA game and get the model's price, the sportsbooks' line, both teams' form and every recent meeting on one page.** Oddity builds its own win probabilities, compares them with the market, and keeps an honest paper-trading journal. The NHL is supported with the same engine.
+**A free, open-source sports betting quant platform.** Type in any NBA game and get basically everything in one place: what the models think, what the sportsbooks think, how both teams have been playing, and every time they've met lately. Then log your own paper bets and see if you can beat the market (spoiler: it's hard).
 
-![Oddity's search page: a search box over a faint court, then the next games as tiles with team logos and win probabilities](docs/images/home.png)
+No real money anywhere. It's paper trading only, a place to learn how betting markets actually work. The NHL works too, same engine.
 
-![A matchup dossier: both teams face off with a win meter in team colours, then the pick, the models, the margin curve and the tale of the tape](docs/images/dossier.png)
+![Search any game: a search box over a faint court, then tonight's games as tiles with team logos and win chances](docs/images/home.png)
 
-Oddity is not a tipster. It's a small quantitative research lab:
+## What's in it
 
-- **Math models** (Elo, a points-margin model, logistic regression, and an ensemble) estimate each team's win probability, spreads and totals from six seasons of results, adjusted for **who is actually playing tonight**.
-- **The market module** strips the bookmaker's margin out of live odds and compares the two, giving you edge and expected value.
-- **Research agents** (Claude with web search) gather news, injuries, stats, Reddit chatter and betting coverage. Every claim keeps its source, and a contrarian agent argues against the model.
-- **A prediction journal** writes every call down before tip-off, then settles it with the result and closing line value.
+### Search any game
 
-Everything runs on free data: ESPN's public NBA API (scores, box scores, injury report, DraftKings lines) and the NHL's public API (scores and odds from several books). No keys needed. Research agents are optional and need Claude credentials.
+Start typing a team, a city or two teams (`lakers vs celtics`) and it finds the matchup, upcoming games and recent results.
 
-> Paper trading only. This is a learning and research project, not financial advice. See [CONCEPTS §13](docs/CONCEPTS.md#13-responsible-use).
+![Search suggestions with team logos: the matchup, upcoming games and recent results](docs/images/search.png)
+
+### The matchup page
+
+One page per game, with everything Oddity knows about it:
+
+- **The face-off:** logos, records, power ranking and recent form, plus a win-chance bar in team colours with the market's price marked on it.
+- **The call:** Oddity's pick (or pass), with the reasons in plain English, the paper ticket, and a heads-up when the gap looks too good to be true.
+- **The models:** how each model sees the game, the likely final margins, spreads and totals, and line movement over the day.
+- **The context:** a side-by-side team comparison, both teams' last 10 games, the last 10 meetings between them, and who's in or out tonight.
+
+![A matchup: both teams face off with a win bar in team colours, then the pick, the models and the tale of the tape](docs/images/dossier.png)
+
+### Log your own paper bets
+
+Like a side? Hit **Log a paper bet**. Odds come in pre-filled from the best book. Type decimal (`2.71`) or American (`+171`, `-110`), and it tells you what it pays and your expected value at that price.
+
+![The log-a-bet dialog: pick a side, odds and stake, and it shows the payout and expected value](docs/images/log-bet.png)
+
+### The journal
+
+Two logs, side by side:
+
+- **Your bets:** add, edit and delete whenever you like. They settle on their own when the game ends and get scored on closing line value, which tells you whether you got a better price than the market's final one. (Bets logged after tip-off are marked and left out of your totals. No peeking.)
+- **Oddity's predictions:** written down before every tip-off and locked. Nobody can edit them, not even you, which is the whole point. A record you can rewrite proves nothing.
+
+![The journal: your editable bets on top, Oddity's locked predictions below](docs/images/journal.png)
+
+### Also
+
+- **The board:** every game in the next two days, Oddity vs the market, with the best value up top.
+- **Team pages:** record, home and road, scoring, power rating, next games and recent results.
+- **Model lab:** honest out-of-sample scores, a calibration chart, what the models learned, and power ratings.
+- **Research agents (optional):** Claude reads injury reports, news and betting coverage, then a second agent argues against the pick.
+- It works fine on your phone.
+
+<p>
+  <img src="docs/images/board.png" alt="The board: best value pick, then every game with a price strip" width="49%">
+  <img src="docs/images/team.png" alt="A team page: record, scoring, Elo, next games and last 10" width="49%">
+</p>
+
+<img src="docs/images/mobile.png" alt="The matchup page on a phone" width="280">
 
 ## Run it
 
@@ -25,19 +63,21 @@ You need Python 3.10+ and Node 18+.
 node start.js
 ```
 
-The first run creates a virtual environment, downloads both leagues' history plus about 8,000 NBA box scores, and trains the models (around 20 minutes, mostly the box scores). Then open **http://localhost:8000** and search for a game, like `lakers vs celtics`.
+The first run sets everything up: it grabs a few seasons of games and about 8,000 NBA box scores, then trains the models. That takes around 20 minutes, mostly the box scores. After that, open **http://localhost:8000** and search for something.
 
-While the server runs, it snapshots odds every 15 minutes, journals predictions and settles finished games. That's how closing-line-value history builds up.
+Leave it running and it checks the odds every 15 minutes, journals predictions and settles finished games on its own.
 
-### Turn on the research agents
+All the data is free: ESPN's public NBA API (scores, box scores, injury report, DraftKings lines) and the NHL's public API. No API keys needed.
+
+**Want the research agents?** Sign in once:
 
 ```bash
 ant auth login            # or: export ANTHROPIC_API_KEY=...
 ```
 
-Without credentials, research still produces a report from Oddity's own data, and the dashboard says why web research is off.
+Without that, research still writes a report from Oddity's own data.
 
-### Command line
+### Command line, if you're into that
 
 Every command takes `--sport nba` (the default) or `--sport nhl`.
 
@@ -45,36 +85,33 @@ Every command takes `--sport nba` (the default) or `--sport nhl`.
 .venv/bin/python -m oddity slate          # upcoming games: model vs market, EV, picks, lineup news
 .venv/bin/python -m oddity research "Lakers vs Celtics"
 .venv/bin/python -m oddity train          # walk-forward backtest + new model version
-.venv/bin/python -m oddity tune-elo       # tune Elo on early seasons only
-.venv/bin/python -m oddity refresh        # new results and box scores, odds snapshot, journal, settle
-.venv/bin/python -m oddity journal        # paper-trading performance
-.venv/bin/python -m pytest                # tests (formulas + leakage guarantees)
+.venv/bin/python -m oddity refresh        # new results, odds snapshot, journal, settle
+.venv/bin/python -m oddity journal        # how the paper trading is going
+.venv/bin/python -m pytest                # tests
 ```
 
-## Backtest (out of sample)
+## How good is it?
 
-NBA, 6,298 games from January 2022:
+Tested walk-forward: every game is predicted using only the games that finished before it, the same way it works live. Over 6,298 NBA games since January 2022:
 
-| Model | Log loss | Brier | Correct |
+| Model | Log loss | Brier | Picks the winner |
 |---|---|---|---|
-| Baseline (always the league home-win rate) | 0.6878 | 0.2473 | 55.4% |
+| Baseline (always the home-win rate) | 0.6878 | 0.2473 | 55.4% |
 | Elo | 0.6049 | 0.2088 | 67.5% |
 | Points margin | 0.6146 | 0.2132 | 66.3% |
 | Logistic regression | 0.6028 | 0.2080 | 67.3% |
 | Ensemble | 0.6029 | 0.2080 | 67.2% |
 
-Adding lineup availability (who plays tonight, from box scores and the injury report) was the biggest single gain, taking log loss from 0.616 to 0.603 on the same games. The full experiment log is in [CONCEPTS §9](docs/CONCEPTS.md#9-backtesting-and-the-traps-that-fool-everyone).
+Lower log loss is better, and a coin flip scores 0.693. The biggest single gain came from knowing who's actually playing tonight, from box scores and the injury report. The whole experiment log is in [CONCEPTS §9](docs/CONCEPTS.md#9-backtesting-and-the-traps-that-fool-everyone).
 
-NHL ensemble: 0.6698 log loss, 58.5% correct over 6,130 games. Hockey is much closer to a coin flip.
+Honest caveat: picking 67% of winners does **not** mean you make money. The sportsbooks are about that good too, and they take a cut. The real test is whether Oddity beats the market's own prices, and the Journal tracks exactly that as games come in. The NHL is tougher: 58.5% winners, because hockey is much closer to a coin flip.
 
-The honest test is whether Oddity beats the market's own probabilities. The Journal tab tracks that as live odds accumulate.
+## Want to understand it?
 
-## Learn how it works
+- **[docs/CONCEPTS.md](docs/CONCEPTS.md):** odds, the vig, expected value, Kelly sizing, closing line value, how the models work, and the backtesting traps that fool everyone. No code.
+- **[docs/HOW_THE_CODE_WORKS.md](docs/HOW_THE_CODE_WORKS.md):** a guided tour of the code, file by file, with one real game traced all the way through.
 
-- **[docs/CONCEPTS.md](docs/CONCEPTS.md)**: odds, vig, EV, Kelly, CLV, the models, lineup availability, calibration, backtesting traps. No code.
-- **[docs/HOW_THE_CODE_WORKS.md](docs/HOW_THE_CODE_WORKS.md)**: a guided tour of the codebase, file by file, with a full request traced end to end.
-
-## Project layout
+## What's where
 
 ```
 start.js              one-command launcher
@@ -88,15 +125,18 @@ oddity/               the engine (Python)
   market.py           odds math: vig, EV, Kelly, CLV
   lab.py              walk-forward backtest, experiments, training
   predict.py          the live pipeline
-  journal.py          settlement + performance
+  journal.py          settles Oddity's predictions, measures performance
+  bets.py             your own paper bets: log, edit, delete, settle
+  explore.py          search, team pages, the matchup page, team logos
   research/           agents, providers, orchestrator
   api.py              web API
-  explore.py          search, team profiles, the matchup dossier, team logos
-web/                  dashboard (plain HTML/CSS/JS, no build step)
-tests/                formula checks, leakage tests, source parsing, research with a fake provider
-docs/                 the two guides
+web/                  the dashboard (plain HTML/CSS/JS, no build step)
+tests/                formula checks, leakage tests, source parsing, bets, research with a fake provider
+docs/                 the two guides + screenshots
 ```
 
-## License
+## Fine print
 
-MIT. Free to use, change and share.
+Paper trading only. Nothing here is financial advice, and Oddity never places a real bet. If betting stops being fun, [CONCEPTS §13](docs/CONCEPTS.md#13-responsible-use) has some honest words on that.
+
+MIT licensed. Use it, change it, share it.

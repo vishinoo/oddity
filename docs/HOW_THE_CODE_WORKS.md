@@ -65,13 +65,14 @@ Every command takes `--sport nba` or `--sport nhl`. Without it, commands default
 | [sources/espn_nba.py](../oddity/sources/espn_nba.py) | ESPN's NBA API: schedule, scores, shooting stats, odds, player box scores, injury report | — |
 | [sources/nhl.py](../oddity/sources/nhl.py) | The NHL API: schedules, scores, multi-book odds | — |
 | [ingest.py](../oddity/ingest.py) | Writes source data into the database | §6 |
-| [db.py](../oddity/db.py) | The schema (12 tables), migration, connection helpers | §9, §12 |
+| [db.py](../oddity/db.py) | The schema (13 tables, including `my_bets`), migration, connection helpers | §9, §12 |
 | [features.py](../oddity/features.py) | **Point-in-time feature builder: the leakage guard**, plus player availability | §7a, §7j, §7k, §9 |
 | [models.py](../oddity/models.py) | Elo, Poisson, points margin, logistic regression, ensemble | §7 |
 | [market.py](../oddity/market.py) | Odds math: vig, EV, Kelly, CLV, bad-book filter | §1–5 |
 | [lab.py](../oddity/lab.py) | Walk-forward backtest, experiments, training | §8, §9 |
 | [predict.py](../oddity/predict.py) | The live pipeline for upcoming games | §3, §4 |
 | [journal.py](../oddity/journal.py) | Settles predictions, measures performance | §5, §11, §12 |
+| [bets.py](../oddity/bets.py) | Your own paper bets: log, edit, delete, settle, CLV | §5, §12 |
 | [explore.py](../oddity/explore.py) | Search, team profiles, the matchup dossier, team logos and colours | — |
 | [research/](../oddity/research/) | Agents, providers, orchestrator | §10 |
 | [api.py](../oddity/api.py) | Web API + background refresh loop | — |
@@ -264,6 +265,12 @@ Plus one function the concepts guide didn't anticipate, **[`drop_outlier_books`]
   - average CLV and the percentage of bets that beat the close;
   - **model log loss vs. market log loss** on the same games. This is the most honest scoreboard in the project: once enough games settle, it shows whether Oddity's probabilities beat the sportsbooks' own.
 
+**Your own bets** live in [bets.py](../oddity/bets.py) and the `my_bets` table, deliberately apart from `predictions`. Oddity's predictions are never edited, because a record you can rewrite proves nothing. Your bets can be added, edited and deleted from the dashboard:
+
+- [`parse_price`](../oddity/bets.py) accepts decimal odds (`1.91`) or American odds (`-110`, `+150`) and stores decimal.
+- [`_settle`](../oddity/bets.py) works out the result, P/L and CLV **when the bet is read**, not once at settlement time. That way, fixing a typo in the price immediately fixes the P/L too. CLV uses the same closing line as the journal (last snapshot before tip-off, outliers dropped, de-vigged).
+- A bet saved after its game started is marked `late` and left out of [`ledger`](../oddity/bets.py)'s totals. You already knew part of the answer.
+
 ---
 
 ## 13. The research engine: `research/`
@@ -309,6 +316,8 @@ The orchestrator's [`run`](../oddity/research/orchestrator.py#L165), step by ste
 | `GET /api/backtest`, `/api/ratings` (`?sport=`), `/api/status` | Model lab data |
 | `POST /api/train?sport=`, `/api/refresh` | Retrain / refresh now |
 | `GET /api/journal?sport=` | Performance + the official prediction per game |
+| `GET /api/bets?sport=` | Your paper bets with result, P/L, CLV and totals |
+| `POST /api/bets`, `PATCH /api/bets/{id}`, `DELETE /api/bets/{id}` | Log, edit and delete one of your bets (odds in decimal or American) |
 
 [explore.py](../oddity/explore.py) builds the search and the dossier. It never invents a number: it gathers what the models, the market and the database already hold, so the dossier always agrees with the board.
 
@@ -323,7 +332,10 @@ The dashboard ([index.html](../web/index.html), [app.js](../web/app.js), [style.
 - **Matchup dossier** ([`dossier()`](../web/app.js#L466)): a face-off header with both logos, records, Elo ranks and recent form; the **win meter**, a bar split in the two teams' colours with a white tick for the market's de-vigged price; key figures (fair spread, expected score, projected total, EV). Then the verdict with its reasons and paper ticket, how each model sees it, the margin curve (NBA) or Poisson grid (NHL), Oddity vs the market with a **line-movement chart** from the odds snapshots, lineup changes, the **tale of the tape**, both teams' last 10 games, the last 10 head-to-head meetings, and research runs. For a finished game it shows what Oddity said before tip-off (called it or missed, P/L, closing line value) and the box score instead.
 - **Team page:** record, home and road, scoring, Elo, next games and last 10.
 - **Board:** four key figures, the **spotlight** (the best pick that is not flagged, with reasons from [`reasons()`](../web/app.js) and its paper ticket), then every game with its **price strip**: a bar from away to home with an orange tick for Oddity, a white tick for the market and the gap shaded as the edge. Each row opens the dossier.
-- **Models, Journal, Research:** as before: calibration, out-of-sample scores, learned weights, power ratings; paper profit and CLV with every prediction; research suggestions, progress and past runs.
+- **Journal:** two logs. **Your bets** come first, with figures (bets, record, paper profit, CLV), every bet with its note and an edit button, and **Log a bet**, which picks from the next few days of games. Below that sit **Oddity's predictions**, marked "Locked before tip-off".
+- **Logging a bet** ([`openBet()`](../web/app.js)): from a matchup's **Log a paper bet** button or from the Journal. A dialog pre-fills the side Oddity likes, the best book's price and Oddity's stake. As you type, it shows the payout and your expected value using Oddity's probability. Editing reuses the same dialog, with Delete. Bets on a game also appear on its matchup page.
+- **Flagged picks** no longer get a warning box. A small "Large gap" tag sits next to the pick, and one quiet line with an amber icon explains why to research it first.
+- **Models, Research:** calibration, out-of-sample scores, learned weights, power ratings; research suggestions, progress and past runs.
 
 The visual system is "an arena at night": graphite surfaces, Geist for text and figures (with tabular numbers), Geist Mono for tables, and one ember accent (`#ff7a33`) used only for Oddity's own numbers and picks. Team colours appear only where two teams meet (tiles, face-off, win meter, tale of the tape); [`visible()`](../web/app.js#L132) swaps navy or black team colours for the alternate so they read on a dark background, and [`pairColors()`](../web/app.js#L136) avoids two near-identical colours side by side. The home page draws a faint court (or a rink in NHL mode) behind the search. The signature is the **scoreboard counter**: figures tick up from zero when they scroll into view ([`animate()`](../web/app.js#L96)); with reduced motion on, they simply appear. Logos that fail to load become monograms in the team's colour. It works down to phone width, with visible focus, a skip link and an accessible combobox for search.
 

@@ -159,19 +159,29 @@
     </div>
   </section>
 
-  <!-- Journal: every prediction written down before tip-off -->
+  <!-- Journal: your bets (editable) and Oddity's predictions (locked) -->
   <section id="view-journal" class="view" hidden aria-labelledby="journal-title">
     <div class="page-head">
       <div>
         <h1 id="journal-title">Paper journal</h1>
-        <p class="lede">Every prediction is written down before the game starts and settled afterwards.
-          Closing line value tells you whether you beat the market long before profit does.</p>
+        <p class="lede">Your own paper bets, which you can add, edit and delete, next to Oddity's predictions, which are
+          written down before tip-off and never change. Closing line value tells you who is beating the market long before profit does.</p>
       </div>
+      <button class="btn btn-primary" id="log-bet-btn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Log a bet</span></button>
     </div>
-    <dl class="figures" id="perf"></dl>
-    <div class="panel flush">
-      <table class="data" id="journal"></table>
-    </div>
+
+    <section class="block-tight" aria-labelledby="mine-title">
+      <div class="section-head"><h2 id="mine-title">Your bets</h2><p class="meta-note" id="mine-note"></p></div>
+      <dl class="figures" id="mine-figures"></dl>
+      <div class="panel flush"><table class="data" id="mine"></table></div>
+    </section>
+
+    <section class="block" aria-labelledby="oddity-title">
+      <div class="section-head"><h2 id="oddity-title">Oddity's predictions</h2>
+        <p class="meta-note"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Locked before tip-off</p></div>
+      <dl class="figures" id="perf"></dl>
+      <div class="panel flush"><table class="data" id="journal"></table></div>
+    </section>
   </section>
 
   <!-- Research: agents gather evidence, the models keep the numbers -->
@@ -203,6 +213,28 @@
   <p>Paper trading only. Oddity never places a bet, and nothing here is financial advice.</p>
   <p>Free and open source. Data from ESPN and the NHL's public APIs. Team logos belong to their teams.</p>
 </footer>
+
+<dialog id="bet-dialog" class="sheet" aria-labelledby="bet-title">
+  <form id="bet-form" novalidate>
+    <h2 id="bet-title">Log a paper bet</h2>
+    <p class="sub" id="bet-sub"></p>
+    <label class="field" id="bet-game-field"><span>Game</span><select id="bet-game"></select></label>
+    <fieldset class="field"><legend>Side</legend><div class="segmented sides" id="bet-side" role="radiogroup" aria-label="Side"></div></fieldset>
+    <div class="row2">
+      <label class="field"><span>Odds <small>decimal or American</small></span><input id="bet-price" inputmode="decimal" autocomplete="off" placeholder="1.91 or -110"></label>
+      <label class="field"><span>Stake</span><span class="prefix"><span aria-hidden="true">$</span><input id="bet-stake" type="number" inputmode="decimal" min="1" step="1"></span></label>
+    </div>
+    <p class="hint" id="bet-hint" aria-live="polite"></p>
+    <label class="field"><span>Note <small>optional</small></span><textarea id="bet-note" rows="2" maxlength="500" placeholder="Why you like it"></textarea></label>
+    <p class="form-error" id="bet-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn danger" id="bet-delete" hidden><span>Delete bet</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="bet-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="bet-save"><span>Save bet</span></button>
+    </div>
+  </form>
+</dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="/static/app.js"></script>

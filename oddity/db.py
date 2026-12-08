@@ -152,6 +152,21 @@ CREATE TABLE IF NOT EXISTS player_games (
     PRIMARY KEY (game_id, player_id)
 );
 
+-- Your own paper bets: logged by hand from the dashboard, editable, settled from the game result.
+-- Kept apart from `predictions`, which are Oddity's locked, written-before-tip-off record (CONCEPTS §12).
+CREATE TABLE IF NOT EXISTS my_bets (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    sport       TEXT NOT NULL,
+    game_id     INTEGER NOT NULL,
+    side        TEXT NOT NULL,          -- 'home' / 'away' (moneyline)
+    price       REAL NOT NULL,          -- decimal odds you got
+    stake       REAL NOT NULL,          -- paper dollars
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS my_bets_game ON my_bets(game_id);
+
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

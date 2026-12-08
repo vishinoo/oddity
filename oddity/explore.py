@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from . import db, predict, sports
+from . import bets, db, predict, sports
 from .db import parse_time
 
 ESPN_TEAMS = {"nba": "basketball/nba", "nhl": "hockey/nhl"}
@@ -238,7 +238,9 @@ def _upcoming(sport: str) -> list[dict]:
 
 def matchup(sport: str | None = None, a: str | None = None, b: str | None = None, game_id: int | None = None) -> dict:
     """Everything about one game (or a hypothetical meeting) in one response. Cached for two minutes."""
-    return _cached(("matchup", sport, a, b, game_id), 120, lambda: _matchup(sport, a, b, game_id))
+    d = _cached(("matchup", sport, a, b, game_id), 120, lambda: _matchup(sport, a, b, game_id))
+    # Your bets change whenever you log or edit one, so they are never cached.
+    return {**d, "my_bets": bets.for_game(d["game"]["game_id"]) if d["game"].get("game_id") else []}
 
 
 def _matchup(sport, a, b, game_id) -> dict:

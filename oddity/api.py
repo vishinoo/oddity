@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, db, explore, ingest, journal, lab, predict, sports
+from . import bets, config, db, explore, ingest, journal, lab, predict, sports
 from .research import orchestrator
 
 
@@ -158,6 +158,49 @@ def journal_view(sport: str | None = None):
 
 
 app.mount("/static", StaticFiles(directory=config.WEB_DIR), name="static")
+
+
+class BetIn(BaseModel):
+    game_id: int | None = None
+    side: str | None = None
+    price: float | None = None   # decimal (1.91) or American (-110)
+    stake: float | None = None
+    note: str | None = None
+
+
+@app.get("/api/bets")
+def bets_list(sport: str | None = None):
+    """Your paper bets (editable), with settlement and totals."""
+    return bets.ledger(sport)
+
+
+@app.post("/api/bets")
+def bets_create(b: BetIn):
+    if b.game_id is None or b.side is None or b.price is None or b.stake is None:
+        raise HTTPException(400, "give game_id, side, price and stake")
+    try:
+        return bets.create(b.game_id, b.side, b.price, b.stake, b.note or "")
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.patch("/api/bets/{bet_id}")
+def bets_update(bet_id: int, b: BetIn):
+    try:
+        return bets.update(bet_id, side=b.side, price=b.price, stake=b.stake, note=b.note)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/bets/{bet_id}")
+def bets_delete(bet_id: int):
+    if not bets.delete(bet_id):
+        raise HTTPException(404, "unknown bet")
+    return {"deleted": bet_id}
 
 
 @app.get("/api/teams")

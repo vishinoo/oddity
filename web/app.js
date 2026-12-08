@@ -13,6 +13,8 @@ const money = (x) => (x == null ? "–" : (x < 0 ? "−$" : "$") + Math.abs(x).t
 const rec = (r) => `${r[0]}–${r[1]}`;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const ICON = {
+  flag: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>`,
+  edit: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/></svg>`,
   right: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`,
   models: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>`,
   market: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg>`,
@@ -459,7 +461,9 @@ async function loadDossier(params) {
   await ensureTeams(d.sport);
   if (state.view !== "game") return;
   box.innerHTML = dossier(d);
-  $(".research-this", box)?.addEventListener("click", () => startResearch(d.game.game_id ? { game_id: d.game.game_id, sport: d.sport } : { query: `${d.game.away_name} at ${d.game.home_name}`, sport: d.sport }));
+  state.dossier = d;
+  $("[data-log-bet]", box)?.addEventListener("click", () => openBet({ game: { ...d.game, sport: d.sport }, prediction: d.prediction }));
+  $$(".research-this", box).forEach((b) => b.addEventListener("click", () => startResearch(d.game.game_id ? { game_id: d.game.game_id, sport: d.sport } : { query: `${d.game.away_name} at ${d.game.home_name}`, sport: d.sport })));
   animate(box);
 }
 
@@ -533,14 +537,14 @@ function calledCard(d) {
   const g = d.game, j = d.journal, homeWon = g.home_score > g.away_score;
   const winner = homeWon ? g.home_name : g.away_name;
   if (!j) return `<div class="card"><h3>Before tip-off</h3><p class="lede" style="margin:0">${esc(winner)} won ${Math.max(g.home_score, g.away_score)}–${Math.min(g.home_score, g.away_score)}.
-    Oddity didn't journal this game: it writes predictions down only while the server is running.</p></div>`;
+    Oddity didn't journal this game: it writes predictions down only while the server is running.</p>${myBetsBlock(d)}</div>`;
   const fav = j.p_home >= 0.5 ? "home" : "away", right = (fav === "home") === homeWon, pf = fav === "home" ? j.p_home : 1 - j.p_home;
   const pick = j.pick ? `${esc(g[j.pick])} at ${j.pick_dec.toFixed(2)}` : "No bet";
   return `<div class="card verdict-card"><div><p class="k">Oddity before tip-off, ${new Date(j.made_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>
       <p class="big">${esc(g[fav])} ${pct(pf)} <span class="tag ${right ? "win" : "loss"}" style="vertical-align:4px">${right ? "called it" : "missed"}</span></p>
       <ul><li>The market had ${esc(g.home)} at ${pct(j.fair_home)} after removing the vig</li>
         <li>${j.pick ? `Paper bet: ${pick}${j.pnl != null ? `, ${j.pnl >= 0 ? "won" : "lost"} ${money(Math.abs(j.pnl))}` : ""}${j.clv != null ? `, closing line value ${signed(j.clv)}` : ""}` : "No bet: the gap didn't clear the vig"}</li></ul>
-      <div class="actions"><a class="btn" href="#journal">Open the journal</a></div></div></div>`;
+      <div class="actions"><a class="btn" href="#journal">Open the journal</a></div>${myBetsBlock(d)}</div></div>`;
 }
 
 function boxCard(d, ca, ch) {
@@ -574,21 +578,33 @@ function gameList(s, rows, abbr) {
 function verdictCard(it, d) {
   const m = it.market, g = it.game, lean = it.p_home >= 0.5 ? "home" : "away";
   const side = m.pick || lean, name = side === "home" ? it.home_name : it.away_name;
-  let head, ticket = "";
+  let head, ticket = "", flag = "";
   if (m.fair_home == null) head = `<p class="k">No sportsbook prices yet</p><p class="big">Oddity leans ${esc(name)}</p>`;
   else if (m.pick) {
     const s = m.sides[m.pick];
-    head = `<p class="k">${m.warning ? "Pick, flagged: research first" : "Value pick"}</p><p class="big pick">${esc(name)} at ${s.dec.toFixed(2)}</p>`;
+    head = `<p class="k k-row">Value pick${m.warning ? ` <span class="tag flag">Large gap</span>` : ""}</p><p class="big pick">${esc(name)} at ${s.dec.toFixed(2)}</p>`;
     ticket = `<aside class="ticket" aria-label="Paper ticket"><dl>
         <dt>Best price</dt><dd>${s.dec.toFixed(2)}</dd><dt>Book</dt><dd>${esc(s.book)}</dd>
         <dt>Edge</dt><dd>${signed(s.edge)}</dd><dt>Expected value</dt><dd class="big">${signed(s.ev)}</dd>
         <dt>Paper stake</dt><dd>${money(m.stake)}</dd></dl></aside>`;
+    if (m.warning) flag = `<p class="flagline">${ICON.flag}<span><b>Research before trusting this.</b> Oddity is ${Math.abs(s.edge * 100).toFixed(1)} points away from the market. A gap that big usually means the books know something the model doesn't, like a late injury or lineup change.</span></p>`;
   } else head = `<p class="k">Pass</p><p class="big">No edge after the vig</p>`;
   return `<div class="card verdict-card"><div>${head}
-      ${m.warning ? `<p class="warning" style="margin-top:12px">${esc(m.warning)}</p>` : ""}
       <ul>${reasons(it, side).map((r) => `<li>${r}</li>`).join("")}</ul>
-      <div class="actions"><button class="btn btn-primary research-this">Research this game</button><a class="btn" href="#board">Open the board</a></div>
+      ${flag}
+      <div class="actions">${d.game.game_id ? `<button class="btn btn-primary" data-log-bet>Log a paper bet</button>` : ""}<button class="btn research-this">Research this game</button></div>
+      ${myBetsBlock(d)}
     </div>${ticket}</div>`;
+}
+
+// Your bets on this game, each one a click away from the edit dialog.
+function myBetsBlock(d) {
+  const rows = d.my_bets || [];
+  if (!rows.length) return "";
+  return `<div class="mybets"><h4>Your bets on this game</h4><ul>${rows.map((b) => `<li>${mark(d.sport, b[b.side])}
+      <span class="grow"><b>${esc(b[b.side])} at ${b.price.toFixed(2)}</b>, ${money(b.stake)}${b.note ? `, ${esc(b.note)}` : ""}</span>
+      ${b.status !== "pending" ? `<span class="tag ${b.status === "won" ? "win" : "loss"}">${b.status} ${money(b.pnl)}</span>` : ""}
+      <button class="icon-btn" data-edit-bet="${b.id}" aria-label="Edit bet on ${esc(b[b.side])}">${ICON.edit}</button></li>`).join("")}</ul></div>`;
 }
 
 function membersCard(it) {
@@ -1122,8 +1138,11 @@ $("#train-btn").addEventListener("click", (e) => busy(e.currentTarget, "Training
 
 // ---------------------------------------------------------------- journal
 async function loadJournal() {
-  let j;
-  try { [j] = await Promise.all([api(`/api/journal?sport=${state.sport}`), ensureTeams(state.sport)]); } catch (e) { toast(e.message, "error"); return; }
+  let j, mine;
+  try { [j, mine] = await Promise.all([api(`/api/journal?sport=${state.sport}`), api(`/api/bets?sport=${state.sport}`), ensureTeams(state.sport)]); }
+  catch (e) { toast(e.message, "error"); return; }
+  state.mybets = mine.rows;
+  renderMine(mine);
   const p = j.paper, mm = j.model_vs_market, s = state.sport;
   const fig = (label, value, note, cls = "") => `<div><dt>${label}</dt><dd class="${cls}">${value}</dd><small>${note}</small></div>`;
   $("#perf").innerHTML = [
@@ -1150,6 +1169,164 @@ async function loadJournal() {
       : `<tr><td colspan="8" class="empty-row">No predictions yet. Leave the server running and every game is journaled before tip-off.</td></tr>`);
   animate($("#view-journal"));
 }
+
+function renderMine({ rows, summary: m }) {
+  const s = state.sport;
+  const fig = (label, value, note, cls = "") => `<div><dt>${label}</dt><dd class="${cls}">${value}</dd><small>${note}</small></div>`;
+  $("#mine-figures").innerHTML = [
+    fig("Bets", C(m.bets), m.bets ? `${m.settled} settled, ${m.pending} pending` : "log one from any matchup"),
+    fig("Record", m.settled ? `${m.wins}–${m.settled - m.wins}` : "–", m.settled ? `${pct(m.wins / m.settled, 0)} hit rate` : "no results yet"),
+    fig("Paper profit", m.settled ? C(m.pnl, "money") : "–", m.staked ? `${signed(m.roi)} on ${money(m.staked)} staked` : "nothing settled yet", m.pnl > 0 ? "accent" : ""),
+    fig("Closing line value", m.avg_clv == null ? "–" : C(m.avg_clv, "spct"), "average vs the closing price", m.avg_clv > 0 ? "accent" : ""),
+  ].join("");
+  $("#mine-note").textContent = m.late ? `${m.late} logged after tip-off, not counted` : "";
+  const res = (b) => {
+    const score = b.home_score != null ? `${b.away_score}–${b.home_score} ` : "";
+    return b.status === "pending" ? `<span class="pill">pending</span>` : `${score}<span class="pill ${b.status === "won" ? "win" : "loss"}">${b.status}</span>`;
+  };
+  $("#mine").innerHTML = `<tr><th>Game</th><th>Bet</th><th>Stake</th><th>Result</th><th>P/L</th><th>CLV</th><th>Note</th><th><span class="sr-only">Edit</span></th></tr>` +
+    (rows.length ? rows.map((b) => `<tr><td><a class="tm link" href="#game/${b.game_id}">${esc(b.away)} at ${esc(b.home)}</a> <small>${shortDate(b.start_time)}</small></td>
+      <td><span class="bet">${mark(s, b[b.side])}${esc(b[b.side])} at ${b.price.toFixed(2)}</span>${b.late ? ` <span class="tag">after tip-off</span>` : ""}</td>
+      <td>${money(b.stake)}</td><td>${res(b)}</td>
+      <td class="${b.pnl > 0 ? "pos" : b.pnl < 0 ? "neg" : ""}">${b.pnl == null ? "–" : money(b.pnl)}</td>
+      <td class="${b.clv > 0 ? "pos" : b.clv < 0 ? "neg" : ""}">${b.clv == null ? "–" : signed(b.clv)}</td>
+      <td class="note-cell">${esc(b.note) || `<small>–</small>`}</td>
+      <td><button class="icon-btn" data-edit-bet="${b.id}" aria-label="Edit bet: ${esc(b[b.side])} at ${b.price.toFixed(2)}">${ICON.edit}</button></td></tr>`).join("")
+      : `<tr><td colspan="8" class="empty-row">No bets yet. Open any matchup and choose Log a paper bet, or use Log a bet above.</td></tr>`);
+}
+
+// ---------------------------------------------------------------- the bet dialog
+const dlg = $("#bet-dialog");
+const bet = { mode: "new", id: null, game: null, side: "home", prediction: null, games: [] };
+const toDecimal = (v) => {
+  const x = Number(String(v).trim().replace(/^\+/, ""));
+  if (!Number.isFinite(x)) return null;
+  if (Math.abs(x) >= 100) return 1 + (x > 0 ? x / 100 : 100 / -x);
+  return x > 1 ? x : null;
+};
+
+function renderSides() {
+  const g = bet.game, s = g.sport;
+  $("#bet-side").innerHTML = ["away", "home"].map((k) =>
+    `<button type="button" role="radio" aria-checked="${bet.side === k}" data-side="${k}">${mark(s, g[k])}${esc(g[k])} <small>${k}</small></button>`).join("");
+  $$("#bet-side button").forEach((b) => b.addEventListener("click", () => {
+    bet.side = b.dataset.side;
+    $$("#bet-side button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+    if (bet.mode === "new") prefillPrice();
+    hint();
+  }));
+  $("#bet-sub").textContent = `${g.away_name || g.away} at ${g.home_name || g.home}${g.start_time ? `, ${when(g.start_time)}` : ""}`;
+}
+
+function prefillPrice() {
+  const side = bet.prediction?.market?.sides?.[bet.side];
+  $("#bet-price").value = side ? side.dec.toFixed(2) : "";
+}
+
+function hint() {
+  const dec = toDecimal($("#bet-price").value), stake = Number($("#bet-stake").value);
+  const p = bet.prediction ? (bet.side === "home" ? bet.prediction.p_home : 1 - bet.prediction.p_home) : null;
+  if (!dec || !(stake > 0)) { $("#bet-hint").textContent = ""; return; }
+  let text = `Pays <b>${money(stake * dec)}</b>, a profit of ${money(stake * (dec - 1))}.`;
+  if (p != null) text += ` Oddity gives ${esc(bet.game[bet.side])} ${pct(p)}, so the expected value at this price is <b class="${p * dec - 1 > 0 ? "pos" : "neg"}">${signed(p * dec - 1)}</b>.`;
+  $("#bet-hint").innerHTML = text;
+}
+
+async function openBet({ game = null, prediction = null, existing = null } = {}) {
+  $("#bet-error").hidden = true;
+  $$("#bet-form [aria-invalid]").forEach((x) => x.removeAttribute("aria-invalid"));
+  bet.mode = existing ? "edit" : "new";
+  bet.id = existing?.id ?? null;
+  $("#bet-title").textContent = existing ? "Edit paper bet" : "Log a paper bet";
+  $("#bet-delete").hidden = !existing;
+  $("#bet-save span").textContent = existing ? "Save changes" : "Save bet";
+  if (existing) {
+    const s = existing.sport;
+    await ensureTeams(s);
+    bet.game = { game_id: existing.game_id, sport: s, home: existing.home, away: existing.away, start_time: existing.start_time,
+                 home_name: team(s, existing.home).name, away_name: team(s, existing.away).name };
+    bet.prediction = state.dossier?.game?.game_id === existing.game_id ? state.dossier.prediction : null;
+    bet.side = existing.side;
+    $("#bet-price").value = existing.price.toFixed(2);
+    $("#bet-stake").value = existing.stake;
+    $("#bet-note").value = existing.note || "";
+    $("#bet-game-field").hidden = true;
+  } else if (game) {
+    bet.game = game; bet.prediction = prediction;
+    bet.side = prediction?.market?.pick || (prediction && prediction.p_home < 0.5 ? "away" : "home");
+    $("#bet-game-field").hidden = true;
+    prefillPrice();
+    $("#bet-stake").value = Math.round(prediction?.market?.stake || 10);
+    $("#bet-note").value = "";
+  } else {
+    // From the journal: choose among the next few days of games.
+    if (!state.home?.length || state.home[0].sport !== state.sport) state.home = await api(`/api/tonight?sport=${state.sport}`).catch(() => []);
+    bet.games = state.home;
+    if (!bet.games.length) { toast("No upcoming games to bet on. Open a matchup from search instead."); return; }
+    $("#bet-game").innerHTML = bet.games.map((it, i) => `<option value="${i}">${esc(it.away_name)} at ${esc(it.home_name)}, ${when(it.game.start_time)}</option>`).join("");
+    $("#bet-game-field").hidden = false;
+    const pick = (i) => {
+      const it = bet.games[i];
+      bet.game = { ...it.game, sport: it.sport, home_name: it.home_name, away_name: it.away_name };
+      bet.prediction = it;
+      bet.side = it.market?.pick || (it.p_home < 0.5 ? "away" : "home");
+      renderSides(); prefillPrice(); hint();
+    };
+    $("#bet-game").onchange = (e) => pick(Number(e.target.value));
+    $("#bet-stake").value = 10; $("#bet-note").value = "";
+    pick(0);
+  }
+  renderSides();
+  hint();
+  $("#bet-sub").hidden = !$("#bet-game-field").hidden;  // the picker already names the game
+  dlg.showModal();
+  $("#bet-price").focus();
+}
+
+["#bet-price", "#bet-stake"].forEach((id) => $(id).addEventListener("input", hint));
+$("#bet-cancel").addEventListener("click", () => dlg.close());
+dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });  // click outside to close
+
+$("#bet-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const price = toDecimal($("#bet-price").value), stake = Number($("#bet-stake").value);
+  const err = (msg, field) => { $("#bet-error").textContent = msg; $("#bet-error").hidden = false; field.setAttribute("aria-invalid", "true"); field.focus(); };
+  $$("#bet-form [aria-invalid]").forEach((x) => x.removeAttribute("aria-invalid"));
+  if (!price) return err("Enter odds above 1.00, like 1.91, or American odds like -110 or +150.", $("#bet-price"));
+  if (!(stake > 0)) return err("Enter a stake above $0.", $("#bet-stake"));
+  const body = { side: bet.side, price: Number(price.toFixed(4)), stake, note: $("#bet-note").value };
+  await busy($("#bet-save"), "Saving", async () => {
+    if (bet.mode === "edit") await api(`/api/bets/${bet.id}`, { method: "PATCH", body: JSON.stringify(body) });
+    else await api("/api/bets", { method: "POST", body: JSON.stringify({ ...body, game_id: bet.game.game_id }) });
+    dlg.close();
+    toast(bet.mode === "edit" ? "Bet updated" : `Bet logged: ${bet.game[bet.side]} at ${price.toFixed(2)}`);
+    refreshAfterBet();
+  });
+});
+
+$("#bet-delete").addEventListener("click", async () => {
+  if (!confirm("Delete this paper bet? This can't be undone.")) return;
+  await busy($("#bet-delete"), "Deleting", async () => {
+    await api(`/api/bets/${bet.id}`, { method: "DELETE" });
+    dlg.close();
+    toast("Bet deleted");
+    refreshAfterBet();
+  });
+});
+
+function refreshAfterBet() {
+  if (state.view === "journal") loadJournal();
+  else if (state.view === "game") route();
+}
+
+$("#log-bet-btn").addEventListener("click", () => openBet());
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-edit-bet]");
+  if (!b) return;
+  const id = Number(b.dataset.editBet);
+  const existing = (state.mybets || []).find((x) => x.id === id) || (state.dossier?.my_bets || []).find((x) => x.id === id);
+  if (existing) openBet({ existing });
+});
 
 // ---------------------------------------------------------------- start
 (async () => {

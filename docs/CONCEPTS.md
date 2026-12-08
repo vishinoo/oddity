@@ -431,6 +431,12 @@ After the game we add the result and the closing line. Over time this lets us an
 
 This journal becomes the project's most valuable asset: an honest record of what was known, what was predicted, and what happened.
 
+**Your bets are a second journal, and the rules differ on purpose.** You can log your own paper bets, fix them and delete them, because they're practice, not evidence. Oddity's own predictions can never be edited. Two rules keep your record honest anyway:
+- results and closing line value are worked out from the real game and the real closing price, so you can't edit your way to a better record;
+- a bet logged after tip-off is marked and left out of your totals, because by then you know part of the answer.
+
+Compare your closing line value with Oddity's. Whoever consistently gets better prices than the close is the one with a real edge.
+
 > **Say it in one line:** "We write down every call before the game so we can't lie to ourselves afterwards."
 
 ---
