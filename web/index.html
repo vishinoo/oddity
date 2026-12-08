@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Oddity prices NBA games, compares them with the sportsbooks and keeps an honest paper-trading journal.">
+<meta name="theme-color" content="#fafafa">
+<title>Oddity</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="wordmark" href="#board" aria-label="Oddity, go to the board">
+    <svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="8.5" width="18" height="3" rx="1.5"/><rect x="12" y="4" width="2.5" height="12" rx="1.25"/></svg>
+    Oddity
+  </a>
+  <nav class="tabs" aria-label="Sections">
+    <button class="tab" data-view="board" aria-current="page">Board</button>
+    <button class="tab" data-view="research">Research</button>
+    <button class="tab" data-view="models">Models</button>
+    <button class="tab" data-view="journal">Journal</button>
+  </nav>
+  <div class="segmented league" role="radiogroup" aria-label="League" id="league"></div>
+  <p class="status" id="status" aria-live="polite">Connecting</p>
+</header>
+
+<main id="main">
+  <!-- Board: tonight's games, model vs market -->
+  <section id="view-board" class="view" aria-labelledby="board-title">
+    <div class="page-head">
+      <div>
+        <h1 id="board-title">Upcoming games</h1>
+        <p class="lede">Oddity's win probability next to the sportsbooks' price with their margin removed.
+          A pick appears only when the gap is big enough to pay for the vig.</p>
+      </div>
+      <button class="btn" id="refresh-btn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span>Refresh odds</span></button>
+    </div>
+
+    <dl class="figures" id="board-figures"></dl>
+
+    <section class="spotlight" id="spotlight" aria-label="Best value on the board" hidden></section>
+
+    <div class="toolbar">
+      <div class="segmented" role="radiogroup" aria-label="Show">
+        <button role="radio" aria-checked="true" data-filter="all">All games</button>
+        <button role="radio" aria-checked="false" data-filter="picks">Picks</button>
+      </div>
+      <div class="segmented" role="radiogroup" aria-label="Sort by">
+        <button role="radio" aria-checked="true" data-sort="time">Tip-off</button>
+        <button role="radio" aria-checked="false" data-sort="edge">Edge</button>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i class="tick tick-model"></i>Oddity</span>
+        <span><i class="tick tick-market"></i>Market</span>
+        <span><i class="swatch"></i>Edge</span>
+      </div>
+    </div>
+    <div id="board"></div>
+  </section>
+
+  <!-- Research: agents gather evidence, the models keep the numbers -->
+  <section id="view-research" class="view" hidden aria-labelledby="research-title">
+    <div class="page-head">
+      <div>
+        <h1 id="research-title">Research a matchup</h1>
+        <p class="lede">Agents read injury reports, news, stats and betting coverage, then a contrarian
+          argues against the lean. The models set the probability; the research explains what they can't see.</p>
+      </div>
+    </div>
+    <form id="research-form" class="search">
+      <label for="research-q" class="sr-only">Matchup</label>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="research-q" placeholder="Lakers vs Celtics" autocomplete="off">
+      <button class="btn btn-primary" type="submit">Run research</button>
+    </form>
+    <div class="research-layout">
+      <aside class="runs-panel" aria-labelledby="runs-title">
+        <h2 id="runs-title">Past runs</h2>
+        <ul id="runs" class="runs"></ul>
+      </aside>
+      <article id="report" class="report" aria-live="polite"></article>
+    </div>
+  </section>
+
+  <!-- Models: honest out-of-sample scores -->
+  <section id="view-models" class="view" hidden aria-labelledby="models-title">
+    <div class="page-head">
+      <div>
+        <h1 id="models-title">Model lab</h1>
+        <p class="lede" id="bt-lede"></p>
+      </div>
+      <button class="btn" id="train-btn"><span>Retrain models</span></button>
+    </div>
+    <dl class="figures" id="model-figures"></dl>
+    <div class="split">
+      <div class="panel">
+        <h2>Calibration</h2>
+        <p class="note">Each dot is a group of games. On the dashed line, a 60% call won 60% of the time.</p>
+        <div id="calib" class="chart"></div>
+      </div>
+      <div class="panel">
+        <h2>Out-of-sample scores</h2>
+        <table class="data" id="bt-table"></table>
+        <p class="note">Log loss and Brier: lower is better. A coin flip scores 0.693 and 0.250.
+          The baseline always predicts the league's home win rate.</p>
+      </div>
+    </div>
+    <div class="split">
+      <div class="panel">
+        <h2>By season</h2>
+        <table class="data" id="season-table"></table>
+      </div>
+      <div class="panel">
+        <h2>What the models learned</h2>
+        <div id="weights"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Power ratings</h2>
+      <table class="data" id="ratings"></table>
+    </div>
+  </section>
+
+  <!-- Journal: every prediction written down before tip-off -->
+  <section id="view-journal" class="view" hidden aria-labelledby="journal-title">
+    <div class="page-head">
+      <div>
+        <h1 id="journal-title">Paper journal</h1>
+        <p class="lede">Every prediction is written down before the game starts and settled afterwards.
+          Closing line value tells you whether you beat the market long before profit does.</p>
+      </div>
+    </div>
+    <dl class="figures" id="perf"></dl>
+    <div class="panel flush">
+      <table class="data" id="journal"></table>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Paper trading only. Oddity never places a bet, and nothing here is financial advice.</p>
+  <p>Free and open source. Data from ESPN and the NHL's public APIs.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
