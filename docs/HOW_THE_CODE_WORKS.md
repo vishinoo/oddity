@@ -72,6 +72,7 @@ Every command takes `--sport nba` or `--sport nhl`. Without it, commands default
 | [lab.py](../oddity/lab.py) | Walk-forward backtest, experiments, training | §8, §9 |
 | [predict.py](../oddity/predict.py) | The live pipeline for upcoming games | §3, §4 |
 | [journal.py](../oddity/journal.py) | Settles predictions, measures performance | §5, §11, §12 |
+| [explore.py](../oddity/explore.py) | Search, team profiles, the matchup dossier, team logos and colours | — |
 | [research/](../oddity/research/) | Agents, providers, orchestrator | §10 |
 | [api.py](../oddity/api.py) | Web API + background refresh loop | — |
 | [web/](../web/) | The dashboard (plain HTML/CSS/JS) | — |
@@ -291,28 +292,40 @@ The orchestrator's [`run`](../oddity/research/orchestrator.py#L165), step by ste
 
 ---
 
-## 14. The web layer: `api.py` and `web/`
+## 14. The web layer: `api.py`, `explore.py` and `web/`
 
-[api.py](../oddity/api.py) is a FastAPI app. When it starts, [`refresh_loop`](../oddity/api.py#L28) runs every 15 minutes for both leagues: snapshot odds, journal predictions, settle finished games. **Leave the server running and the journal fills itself.**
+[api.py](../oddity/api.py) is a FastAPI app. When it starts, [`refresh_loop`](../oddity/api.py#L29) runs every 15 minutes for both leagues: snapshot odds, journal predictions, settle finished games, then clear the search cache so nothing stale is shown. **Leave the server running and the journal fills itself.**
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/slate?sport=nba` | Upcoming games with all model and market numbers and lineup notes |
+| `GET /api/search?q=&sport=` | Free text to teams, a matchup ("lakers vs celtics"), upcoming games and recent results |
+| `GET /api/matchup?game_id=` or `?sport=&a=&b=` | **The dossier**: prediction, market, both team profiles, head-to-head, odds history, research runs; for finished games the box score and what Oddity journaled before tip-off |
+| `GET /api/team?sport=&abbr=` | Record, home/road split, streak, last 10, scoring, Elo and rank, next games |
+| `GET /api/tonight?sport=` | The next four days of games for the home page tiles |
+| `GET /api/teams?sport=` | Every team with logo and colours |
+| `GET /api/slate?sport=nba` | Upcoming games with all model and market numbers and lineup notes (the Board) |
 | `GET /api/game/{id}` | One game: prediction, score markets, odds history, journal entries |
-| `POST /api/research` | Starts a research job in the background, returns `run_id` |
-| `GET /api/research/{id}` | The job's status, memo and observations (the dashboard polls this) |
+| `POST /api/research`, `GET /api/research/{id}` | Start a research job; poll its status, memo and observations |
 | `GET /api/backtest`, `/api/ratings` (`?sport=`), `/api/status` | Model lab data |
 | `POST /api/train?sport=`, `/api/refresh` | Retrain / refresh now |
 | `GET /api/journal?sport=` | Performance + the official prediction per game |
 
-The dashboard ([index.html](../web/index.html), [app.js](../web/app.js), [style.css](../web/style.css)) is plain JavaScript with no build step. Four tabs (Board, Research, Models, Journal) and a league switch, NBA first.
+[explore.py](../oddity/explore.py) builds the search and the dossier. It never invents a number: it gathers what the models, the market and the database already hold, so the dossier always agrees with the board.
 
-- **Board:** four key figures (games, priced games, clean value picks, largest gap), then the **spotlight**: the single best pick that is *not* flagged, with its paper ticket (best price, book, edge, EV, stake) and the plain-language reasons behind it, built by [`reasons()`](../web/app.js) from the same features the models used (Elo gap, back-to-backs, lineup gap). When nothing clears the bar, the spotlight says so: passing is a position. Below it, games are grouped by day, with filters (all games or picks only) and sorting (tip-off or edge). Each row has a **price strip**: a bar from the away team to the home team, with an orange tick for Oddity's probability, a black tick for the market's, and the gap between them shaded as the edge. Lineup notes sit under the row. Opening a game shows every model, the market table, lineup changes, prices by book, and, for the NBA, the **margin curve**: the bell curve of likely final margins, with Oddity's line in orange and the books' spread in black.
-- **Research:** suggests tonight's biggest gaps as one-click research targets, shows progress while the agents run, and keeps past runs on the left.
-- **Models:** headline figures (winners picked, log loss, games tested, training date), calibration chart, out-of-sample scores, results by season, the learned weights in plain words, and power ratings.
-- **Journal:** paper profit, closing line value and model-vs-market log loss, then every prediction with its result.
+- [`brand`](../oddity/explore.py#L81) fetches ESPN's public team list once a week and caches logos and colours in the `meta` table. Our NHL codes differ from ESPN's (TBL vs TB, UTA vs UTAH), so [`match_brand`](../oddity/explore.py#L60) matches by full name (accents stripped: "Montréal"), then nickname, then abbreviation. Exhibition sides (all-star teams, countries) are skipped by only branding teams with at least 10 games.
+- [`search`](../oddity/explore.py#L200) tries a matchup first (`parse_matchup` from predict.py), then team names, in the chosen league and then the other.
+- [`summarize_team`](../oddity/explore.py#L110) turns finished games into a record, splits, streak and last 10. [`team_profile`](../oddity/explore.py#L159) adds the Elo rating and rank.
+- [`matchup`](../oddity/explore.py#L239) prices a scheduled game **for its own date**, however far out, so back-to-backs and rest are right. When no game is scheduled it prices a hypothetical meeting as if played tonight ("A vs B": B hosts). Results are cached for two minutes because one model pass takes one to three seconds.
 
-The visual system is deliberately quiet: grey surfaces, IBM Plex Sans with Plex Mono for every figure, and one accent colour (hardwood orange) used only for Oddity's own numbers and picks. It works down to phone width, supports keyboard navigation (visible focus, a skip link, real buttons for every row) and turns off motion for people who ask for reduced motion.
+The dashboard ([index.html](../web/index.html), [app.js](../web/app.js), [style.css](../web/style.css)) is plain JavaScript with no build step. The URL hash is the route ([`route()`](../web/app.js#L159)): `#`, `#board`, `#game/<id>`, `#matchup/nba/BOS/LAL`, `#team/nba/BOS`, `#models`, `#journal`, `#research`, so every page can be bookmarked and the back button works.
+
+- **Search (home):** one search box with live suggestions ([`suggest()`](../web/app.js#L263)): team logos, the matchup, upcoming games and recent results, keyboard navigable, `/` focuses it from anywhere. Below it, the next games as tiles (both teams' logos, Oddity's probabilities, a bar in team colours, the fair line, and a tag: pick, pass, large gap or no odds yet), then **Behind every search**: one card per part of the platform (model ensemble, market scan, research agents, paper journal, box scores) with live counts.
+- **Matchup dossier** ([`dossier()`](../web/app.js#L466)): a face-off header with both logos, records, Elo ranks and recent form; the **win meter**, a bar split in the two teams' colours with a white tick for the market's de-vigged price; key figures (fair spread, expected score, projected total, EV). Then the verdict with its reasons and paper ticket, how each model sees it, the margin curve (NBA) or Poisson grid (NHL), Oddity vs the market with a **line-movement chart** from the odds snapshots, lineup changes, the **tale of the tape**, both teams' last 10 games, the last 10 head-to-head meetings, and research runs. For a finished game it shows what Oddity said before tip-off (called it or missed, P/L, closing line value) and the box score instead.
+- **Team page:** record, home and road, scoring, Elo, next games and last 10.
+- **Board:** four key figures, the **spotlight** (the best pick that is not flagged, with reasons from [`reasons()`](../web/app.js) and its paper ticket), then every game with its **price strip**: a bar from away to home with an orange tick for Oddity, a white tick for the market and the gap shaded as the edge. Each row opens the dossier.
+- **Models, Journal, Research:** as before: calibration, out-of-sample scores, learned weights, power ratings; paper profit and CLV with every prediction; research suggestions, progress and past runs.
+
+The visual system is "an arena at night": graphite surfaces, Geist for text and figures (with tabular numbers), Geist Mono for tables, and one ember accent (`#ff7a33`) used only for Oddity's own numbers and picks. Team colours appear only where two teams meet (tiles, face-off, win meter, tale of the tape); [`visible()`](../web/app.js#L132) swaps navy or black team colours for the alternate so they read on a dark background, and [`pairColors()`](../web/app.js#L136) avoids two near-identical colours side by side. The home page draws a faint court (or a rink in NHL mode) behind the search. The signature is the **scoreboard counter**: figures tick up from zero when they scroll into view ([`animate()`](../web/app.js#L96)); with reduced motion on, they simply appear. Logos that fail to load become monograms in the team's colour. It works down to phone width, with visible focus, a skip link and an accessible combobox for search.
 
 ---
 
@@ -327,6 +340,7 @@ The visual system is deliberately quiet: grey surfaces, IBM Plex Sans with Plex 
 5. Rule check: EV ≥ 3% ✓, edge ≥ 2.5 ✓ → paper pick CHI at 1.83, stake min(¼ Kelly, 2%) × $1,000 = **$20**. But the edge is over the 7-point line, so the board flags **"Large gap, research first."**
 6. That flag is the system working as designed. A gap this large on a game the market has priced all day usually means the market knows something the model doesn't (a late scratch, minutes limits, a player's role change). The next step is the **Research this game** button, not a bigger bet.
 7. The journal saved the prediction with model version `nba-20261208T0050`. After the game, `settle` adds the result and closing line, and the Journal tab shows whether we beat the close.
+8. How it ended: Brooklyn won **118–91**. The dossier for this game (`#game/401937105`) now shows Oddity's pre-game call, CHI 63.0%, marked **missed**, the $20 paper loss and a closing line value of −4.1%: the market moved further toward Brooklyn before tip-off. One game proves nothing, but negative CLV on a flagged pick is exactly the pattern the warning exists for.
 
 ---
 

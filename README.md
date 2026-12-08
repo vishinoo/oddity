@@ -1,8 +1,10 @@
-# Oddity
+# Oddity: an open-source sports betting quant platform
 
-**An open-source NBA research desk that turns odds into probabilities, builds its own, and keeps score on itself.** The NHL is supported too, with the same engine.
+**Search any NBA game and get the model's price, the sportsbooks' line, both teams' form and every recent meeting on one page.** Oddity builds its own win probabilities, compares them with the market, and keeps an honest paper-trading journal. The NHL is supported with the same engine.
 
-![The Oddity board: the best value pick with its reasons, and each game's price strip comparing Oddity with the market](docs/images/board.png)
+![Oddity's search page: a search box over a faint court, then the next games as tiles with team logos and win probabilities](docs/images/home.png)
+
+![A matchup dossier: both teams face off with a win meter in team colours, then the pick, the models, the margin curve and the tale of the tape](docs/images/dossier.png)
 
 Oddity is not a tipster. It's a small quantitative research lab:
 
@@ -23,7 +25,7 @@ You need Python 3.10+ and Node 18+.
 node start.js
 ```
 
-The first run creates a virtual environment, downloads both leagues' history plus about 8,000 NBA box scores, and trains the models (around 20 minutes, mostly the box scores). Then open **http://localhost:8000**.
+The first run creates a virtual environment, downloads both leagues' history plus about 8,000 NBA box scores, and trains the models (around 20 minutes, mostly the box scores). Then open **http://localhost:8000** and search for a game, like `lakers vs celtics`.
 
 While the server runs, it snapshots odds every 15 minutes, journals predictions and settles finished games. That's how closing-line-value history builds up.
 
@@ -89,6 +91,7 @@ oddity/               the engine (Python)
   journal.py          settlement + performance
   research/           agents, providers, orchestrator
   api.py              web API
+  explore.py          search, team profiles, the matchup dossier, team logos
 web/                  dashboard (plain HTML/CSS/JS, no build step)
 tests/                formula checks, leakage tests, source parsing, research with a fake provider
 docs/                 the two guides

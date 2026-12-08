@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, db, ingest, journal, lab, predict, sports
+from . import config, db, explore, ingest, journal, lab, predict, sports
 from .research import orchestrator
 
 
@@ -22,6 +22,7 @@ async def refresh_once() -> dict:
     snap = await asyncio.to_thread(ingest.snapshot_odds)
     preds = await asyncio.to_thread(predict.predict_upcoming, None, 2, True)
     settled = await asyncio.to_thread(journal.settle)
+    explore.clear_cache()
     return {**snap, "predictions": len(preds), "settled": settled}
 
 
@@ -142,6 +143,7 @@ def backtest(sport: str = sports.DEFAULT):
 @app.post("/api/train")
 async def train(sport: str = sports.DEFAULT):
     result = await asyncio.to_thread(lab.train, sport, False)
+    explore.clear_cache()
     return {"version": result["version"]}
 
 
@@ -156,6 +158,41 @@ def journal_view(sport: str | None = None):
 
 
 app.mount("/static", StaticFiles(directory=config.WEB_DIR), name="static")
+
+
+@app.get("/api/teams")
+def teams(sport: str = sports.DEFAULT):
+    """Team list with logos and colours, for search suggestions and badges."""
+    b = explore.brand(sport)
+    with db.session() as conn:
+        names = explore._real_teams(conn, sport)
+    return [{"team": k, "name": v, "brand": b.get(k)} for k, v in sorted(names.items(), key=lambda x: x[1])]
+
+
+@app.get("/api/search")
+def search(q: str, sport: str = sports.DEFAULT):
+    return explore.search(q, sport)
+
+
+@app.get("/api/team")
+def team(abbr: str, sport: str = sports.DEFAULT):
+    return explore.team_profile(sport, abbr.upper())
+
+
+@app.get("/api/tonight")
+def tonight(sport: str = sports.DEFAULT):
+    return explore.tonight(sport)
+
+
+@app.get("/api/matchup")
+def matchup(sport: str | None = None, a: str | None = None, b: str | None = None, game_id: int | None = None):
+    """The dossier: pass a game_id, or two teams ('a' visits 'b' when no game is scheduled)."""
+    if game_id is None and not (a and b):
+        raise HTTPException(400, "give game_id, or a and b")
+    try:
+        return explore.matchup(sport, a, b, game_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
 
 
 @app.get("/")
