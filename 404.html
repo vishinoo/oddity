@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Oddity is an open-source sports betting quant platform. Search any NBA game for the model's price, the sportsbooks' line and both teams' form. Paper trading only.">
+<meta name="theme-color" content="#111112">
+<meta name="color-scheme" content="dark">
+<title>Oddity</title>
+<link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="wordmark" href="#" aria-label="Oddity, go to search">
+    <svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="8.5" width="18" height="3" rx="1.5"/><rect x="12" y="4" width="2.5" height="12" rx="1.25"/></svg>
+    Oddity
+  </a>
+  <nav class="tabs" aria-label="Sections">
+    <a class="tab" href="#" data-view="home">Search</a>
+    <a class="tab" href="#board" data-view="board">Board</a>
+    <a class="tab" href="#models" data-view="models">Models</a>
+    <a class="tab" href="#journal" data-view="journal">Journal</a>
+    <a class="tab" href="#research" data-view="research">Research</a>
+  </nav>
+  <div class="segmented league" role="radiogroup" aria-label="League" id="league"></div>
+  <p class="status" id="status" aria-live="polite">Connecting</p>
+</header>
+
+<main id="main">
+  <!-- Home: search any game -->
+  <section id="view-home" class="view" aria-labelledby="home-title">
+    <div class="hero">
+      <svg class="court rink" viewBox="0 0 1200 420" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+        <rect x="20" y="10" width="1160" height="400" rx="150"/><line x1="600" y1="10" x2="600" y2="410"/>
+        <line x1="440" y1="10" x2="440" y2="410"/><line x1="760" y1="10" x2="760" y2="410"/>
+        <line x1="110" y1="30" x2="110" y2="390"/><line x1="1090" y1="30" x2="1090" y2="390"/>
+        <circle cx="600" cy="210" r="80"/><circle cx="250" cy="110" r="70"/><circle cx="250" cy="310" r="70"/>
+        <circle cx="950" cy="110" r="70"/><circle cx="950" cy="310" r="70"/>
+      </svg>
+      <svg class="court hoops" viewBox="0 0 1200 420" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+        <line x1="600" y1="0" x2="600" y2="420"/><circle cx="600" cy="210" r="92"/><circle cx="600" cy="210" r="30"/>
+        <path d="M0 60 H190 V360 H0"/><path d="M190 120 A90 90 0 0 1 190 300"/><path d="M0 18 H120 A260 260 0 0 1 120 402 H0"/>
+        <path d="M1200 60 H1010 V360 H1200"/><path d="M1010 120 A90 90 0 0 0 1010 300"/><path d="M1200 18 H1080 A260 260 0 0 0 1080 402 H1200"/>
+      </svg>
+      <div class="hero-inner">
+        <h1 id="home-title">Search any <span id="league-name">NBA</span> game</h1>
+        <p class="lede">The model's price, the sportsbooks' line, both teams' form and every recent meeting, on one page.
+          An open-source sports betting quant platform for paper trading.</p>
+        <form class="omnibox" id="omnibox" role="search" autocomplete="off">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <label for="q" class="sr-only">Search teams or a matchup</label>
+          <input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list" placeholder="Lakers vs Celtics" spellcheck="false">
+          <kbd aria-hidden="true">/</kbd>
+          <ul id="suggest" class="suggest" role="listbox" aria-label="Suggestions" hidden></ul>
+        </form>
+        <div class="chips" id="quick" aria-label="Tonight's matchups"></div>
+      </div>
+    </div>
+
+    <section class="block" aria-labelledby="tonight-title">
+      <div class="section-head">
+        <h2 id="tonight-title">Coming up</h2>
+        <a class="link" href="#board">Full board</a>
+      </div>
+      <div class="tiles" id="tiles"></div>
+    </section>
+
+    <section class="block" aria-labelledby="engine-title">
+      <div class="section-head">
+        <h2 id="engine-title">Behind every search</h2>
+      </div>
+      <div class="engine" id="engine"></div>
+    </section>
+  </section>
+
+  <!-- Matchup dossier -->
+  <section id="view-game" class="view" hidden aria-label="Matchup">
+    <div id="dossier"></div>
+  </section>
+
+  <!-- Team page -->
+  <section id="view-team" class="view" hidden aria-label="Team">
+    <div id="team-page"></div>
+  </section>
+
+  <!-- Board: every upcoming game, model vs market -->
+  <section id="view-board" class="view" hidden aria-labelledby="board-title">
+    <div class="page-head">
+      <div>
+        <h1 id="board-title">Board</h1>
+        <p class="lede">Oddity's win probability next to the sportsbooks' price with their margin removed.
+          A pick appears only when the gap is big enough to pay for the vig.</p>
+      </div>
+      <button class="btn" id="refresh-btn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span>Refresh odds</span></button>
+    </div>
+
+    <dl class="figures" id="board-figures"></dl>
+    <section class="spotlight" id="spotlight" aria-label="Best value on the board" hidden></section>
+
+    <div class="toolbar">
+      <div class="segmented" role="radiogroup" aria-label="Show">
+        <button role="radio" aria-checked="true" data-filter="all">All games</button>
+        <button role="radio" aria-checked="false" data-filter="picks">Picks</button>
+      </div>
+      <div class="segmented" role="radiogroup" aria-label="Sort by">
+        <button role="radio" aria-checked="true" data-sort="time">Tip-off</button>
+        <button role="radio" aria-checked="false" data-sort="edge">Edge</button>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i class="tick tick-model"></i>Oddity</span>
+        <span><i class="tick tick-market"></i>Market</span>
+        <span><i class="swatch"></i>Edge</span>
+      </div>
+    </div>
+    <div id="board"></div>
+  </section>
+
+  <!-- Models: honest out-of-sample scores -->
+  <section id="view-models" class="view" hidden aria-labelledby="models-title">
+    <div class="page-head">
+      <div>
+        <h1 id="models-title">Model lab</h1>
+        <p class="lede" id="bt-lede"></p>
+      </div>
+      <button class="btn" id="train-btn"><span>Retrain models</span></button>
+    </div>
+    <dl class="figures" id="model-figures"></dl>
+    <div class="split">
+      <div class="panel">
+        <h2>Calibration</h2>
+        <p class="note">Each dot is a group of games. On the dashed line, a 60% call won 60% of the time.</p>
+        <div id="calib" class="chart"></div>
+      </div>
+      <div class="panel">
+        <h2>Out-of-sample scores</h2>
+        <table class="data" id="bt-table"></table>
+        <p class="note">Log loss and Brier: lower is better. A coin flip scores 0.693 and 0.250.
+          The baseline always predicts the league's home win rate.</p>
+      </div>
+    </div>
+    <div class="split">
+      <div class="panel">
+        <h2>By season</h2>
+        <table class="data" id="season-table"></table>
+      </div>
+      <div class="panel">
+        <h2>What the models learned</h2>
+        <div id="weights"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Power ratings</h2>
+      <table class="data" id="ratings"></table>
+    </div>
+  </section>
+
+  <!-- Journal: your bets (editable) and Oddity's predictions (locked) -->
+  <section id="view-journal" class="view" hidden aria-labelledby="journal-title">
+    <div class="page-head">
+      <div>
+        <h1 id="journal-title">Paper journal</h1>
+        <p class="lede">Your own paper bets, which you can add, edit and delete, next to Oddity's predictions, which are
+          written down before tip-off and never change. Closing line value tells you who is beating the market long before profit does.</p>
+      </div>
+      <button class="btn btn-primary" id="log-bet-btn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Log a bet</span></button>
+    </div>
+
+    <section class="block-tight" aria-labelledby="mine-title">
+      <div class="section-head"><h2 id="mine-title">Your bets</h2><p class="meta-note" id="mine-note"></p></div>
+      <dl class="figures" id="mine-figures"></dl>
+      <div class="panel flush"><table class="data" id="mine"></table></div>
+    </section>
+
+    <section class="block" aria-labelledby="oddity-title">
+      <div class="section-head"><h2 id="oddity-title">Oddity's predictions</h2>
+        <p class="meta-note"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Locked before tip-off</p></div>
+      <dl class="figures" id="perf"></dl>
+      <div class="panel flush"><table class="data" id="journal"></table></div>
+    </section>
+  </section>
+
+  <!-- Research: agents gather evidence, the models keep the numbers -->
+  <section id="view-research" class="view" hidden aria-labelledby="research-title">
+    <div class="page-head">
+      <div>
+        <h1 id="research-title">Research a matchup</h1>
+        <p class="lede">Agents read injury reports, news, stats and betting coverage, then a contrarian
+          argues against the lean. The models set the probability; the research explains what they can't see.</p>
+      </div>
+    </div>
+    <form id="research-form" class="omnibox compact">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <label for="research-q" class="sr-only">Matchup</label>
+      <input id="research-q" placeholder="Lakers vs Celtics" autocomplete="off">
+      <button class="btn btn-primary" type="submit">Run research</button>
+    </form>
+    <div class="research-layout">
+      <aside class="runs-panel" aria-labelledby="runs-title">
+        <h2 id="runs-title">Past runs</h2>
+        <ul id="runs" class="runs"></ul>
+      </aside>
+      <article id="report" class="report" aria-live="polite"></article>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Paper trading only. Oddity never places a bet, and nothing here is financial advice.</p>
+  <p>Free and open source. Data from ESPN and the NHL's public APIs. Team logos belong to their teams.</p>
+</footer>
+
+<dialog id="bet-dialog" class="sheet" aria-labelledby="bet-title">
+  <form id="bet-form" novalidate>
+    <h2 id="bet-title">Log a paper bet</h2>
+    <p class="sub" id="bet-sub"></p>
+    <label class="field" id="bet-game-field"><span>Game</span><select id="bet-game"></select></label>
+    <fieldset class="field"><legend>Side</legend><div class="segmented sides" id="bet-side" role="radiogroup" aria-label="Side"></div></fieldset>
+    <div class="row2">
+      <label class="field"><span>Odds <small>decimal or American</small></span><input id="bet-price" inputmode="decimal" autocomplete="off" placeholder="1.91 or -110"></label>
+      <label class="field"><span>Stake</span><span class="prefix"><span aria-hidden="true">$</span><input id="bet-stake" type="number" inputmode="decimal" min="1" step="1"></span></label>
+    </div>
+    <p class="hint" id="bet-hint" aria-live="polite"></p>
+    <label class="field"><span>Note <small>optional</small></span><textarea id="bet-note" rows="2" maxlength="500" placeholder="Why you like it"></textarea></label>
+    <p class="form-error" id="bet-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn danger" id="bet-delete" hidden><span>Delete bet</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="bet-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="bet-save"><span>Save bet</span></button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script>window.ODDITY_STATIC = {"exported_at": "2026-12-09T06:11:06+00:00", "repo": "https://github.com/vishinoo/oddity"};</script>
+<script src="static/app.js"></script>
+</body>
+</html>
