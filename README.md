@@ -90,6 +90,7 @@ Every command takes `--sport nba` (the default) or `--sport nhl`.
 .venv/bin/python -m oddity refresh        # new results, odds snapshot, journal, settle
 .venv/bin/python -m oddity journal        # how the paper trading is going
 .venv/bin/python -m oddity export-site    # static snapshot for GitHub Pages (scripts/publish-site.sh pushes it)
+scripts/install-daily.sh                  # refresh + republish the demo every morning at 8 (macOS launchd)
 .venv/bin/python -m pytest                # tests
 ```
 

@@ -348,6 +348,8 @@ When that flag is set, [`api()`](../web/app.js#L52) hands each call to [`staticA
 
 [scripts/publish-site.sh](../scripts/publish-site.sh) runs the export and commits `site/` to the `gh-pages` branch, which Pages serves. `main` keeps only the code.
 
+[scripts/install-daily.sh](../scripts/install-daily.sh) installs a macOS launchd job that runs [daily-update.sh](../scripts/daily-update.sh) every morning: `refresh`, then publish. The job has to run on the machine that holds `data/oddity.db`, which is why it isn't a GitHub Action. A push to `gh-pages` rebuilds the site on its own. The log is `data/daily-update.log`.
+
 ---
 
 ## 15. A real request, traced
