@@ -12,6 +12,7 @@
 NBA is the default sport.
 """
 import argparse
+from pathlib import Path
 import asyncio
 import json
 import sys
@@ -98,6 +99,11 @@ def cmd_serve(args):
     uvicorn.run("oddity.api:app", host=args.host, port=args.port, log_level="warning")
 
 
+def cmd_export_site(args):
+    from . import site
+    site.export(Path(args.out))
+
+
 def main():
     p = argparse.ArgumentParser(prog="oddity", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -118,6 +124,7 @@ def main():
     add("tune-elo", cmd_tune)
     add("research", cmd_research, query={})
     add("journal", cmd_journal)
+    add("export-site", cmd_export_site, **{"--out": {"default": "site"}})
     args = p.parse_args()
     args.fn(args)
 

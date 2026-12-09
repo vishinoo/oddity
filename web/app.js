@@ -47,10 +47,132 @@ function ago(iso) {
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString();
 }
 
+const STATIC = window.ODDITY_STATIC || null;  // set by `python -m oddity export-site` (GitHub Pages demo)
+
 async function api(path, opts = {}) {
+  if (STATIC) return staticApi(path, opts);
   const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `${res.status} ${res.statusText}`);
   return res.json();
+}
+
+// ---------------------------------------------------------------- static demo (GitHub Pages)
+// The API's answers were saved as files at export time; search and your bets run in the browser.
+const dataKey = (path) => path.replace(/^\/api\//, "").replace(/[?&=/]/g, "_") + ".json";  // matches oddity/site.py key()
+const NEEDS_SERVER = "This is a static demo, so that needs the live server. Run Oddity yourself to do it (see the README).";
+const staticIndex = {};
+async function gameIndex(sport) {
+  if (!staticIndex[sport]) staticIndex[sport] = await (await fetch(`data/index_${sport}.json`)).json().catch(() => []);
+  return staticIndex[sport];
+}
+async function fileApi(path) {
+  const res = await fetch(`data/${dataKey(path)}`);
+  if (!res.ok) throw new Error("This game isn't in the demo snapshot. Run Oddity yourself to open any game.");
+  return res.json();
+}
+
+async function staticApi(path, opts) {
+  const method = (opts.method || "GET").toUpperCase(), url = new URL(path, location.href), p = url.searchParams;
+  if (url.pathname.startsWith("/api/bets")) return localBets(url, method, opts.body ? JSON.parse(opts.body) : {});
+  if (method !== "GET") throw new Error(NEEDS_SERVER);
+  if (url.pathname === "/api/search") return staticSearch(p.get("q") || "", p.get("sport") || "nba");
+  if (url.pathname === "/api/matchup") {
+    let id = p.get("game_id");
+    if (!id) {  // a named matchup: open their next game the snapshot priced, else their latest meeting
+      const [a, b] = [p.get("a"), p.get("b")], now = Date.now() - 6 * 36e5;
+      const both = (await gameIndex(p.get("sport"))).filter((x) => [x.home, x.away].sort().join() === [a, b].sort().join());
+      const next = both.filter((x) => !["FINAL", "OFF"].includes(x.state) && new Date(x.start_time) > now).sort((x, y) => new Date(x.start_time) - new Date(y.start_time));
+      const past = both.filter((x) => ["FINAL", "OFF"].includes(x.state)).sort((x, y) => new Date(y.start_time) - new Date(x.start_time));
+      for (const x of [...next.slice(0, 3), ...past.slice(0, 10)])
+        if ((await fetch(`data/${dataKey(`/api/matchup?game_id=${x.game_id}`)}`, { method: "HEAD" })).ok) { id = x.game_id; break; }
+      if (!id) throw new Error("This matchup isn't in the demo snapshot. Pricing any matchup needs the live server: run Oddity yourself to try it.");
+    }
+    const d = await fileApi(`/api/matchup?game_id=${id}`);
+    d.my_bets = (await localBets(new URL(`/api/bets?sport=${d.sport}`, location.href), "GET")).rows.filter((x) => x.game_id === Number(id));
+    return d;
+  }
+  return fileApi(path);
+}
+
+// Free-text search over the exported games: teams first, "A vs B" as a matchup.
+async function staticSearch(q, sport) {
+  const norm = (x) => x.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\./g, "").trim();
+  const keys = [sport, ...state.sports.map((x) => x.key).filter((k) => k !== sport)];
+  for (const key of keys) {
+    const teams = Object.values(await ensureTeams(key));
+    const find = (text) => {
+      const t = norm(text).replace(/^the /, "");
+      if (!t) return [];
+      return teams.filter((x) => { const n = norm(x.name); return t === x.team.toLowerCase() || n === t || n.split(" ").some((w) => w.startsWith(t)) || (t.length > 3 && n.includes(t)); }).map((x) => x.team);
+    };
+    const parts = q.split(/\s+(?:vs\.?|v\.?|at|@|versus|-)\s+/i);
+    let hits, matchup = null;
+    if (parts.length === 2) {
+      const [a, b] = [find(parts[0])[0], find(parts[1])[0]];
+      if (a && b && a !== b) { hits = [a, b]; matchup = { sport: key, a, b }; }
+    }
+    hits = hits || find(q);
+    if (!hits.length) continue;
+    const idx = await gameIndex(key), now = Date.now() - 4 * 36e5;
+    const mine = idx.filter((g) => matchup ? [g.home, g.away].sort().join() === [...hits].sort().join() : hits.includes(g.home) || hits.includes(g.away));
+    const up = mine.filter((g) => !["FINAL", "OFF"].includes(g.state) && new Date(g.start_time) > now).sort((x, y) => new Date(x.start_time) - new Date(y.start_time)).slice(0, 8);
+    const past = mine.filter((g) => ["FINAL", "OFF"].includes(g.state)).sort((x, y) => new Date(y.start_time) - new Date(x.start_time)).slice(0, 8);
+    return { query: q, matchup, teams: hits.slice(0, 6).map((t) => ({ team: t, sport: key, ...team(key, t) })),
+             games: [...up.map((g) => ({ ...g, sport: key, when: "upcoming" })), ...past.map((g) => ({ ...g, sport: key, when: "recent" }))] };
+  }
+  return { query: q, matchup: null, teams: [], games: [] };
+}
+
+// Your paper bets in the demo live in this browser (localStorage) and settle from the snapshot's scores.
+async function localBets(url, method, body = {}) {
+  const KEY = "oddity.demo.bets", load = () => JSON.parse(localStorage.getItem(KEY) || "[]"), save = (x) => localStorage.setItem(KEY, JSON.stringify(x));
+  let all = load();
+  const id = Number(url.pathname.split("/")[3]);
+  const toDec = (v) => { const x = Number(v); return Math.abs(x) >= 100 ? 1 + (x > 0 ? x / 100 : 100 / -x) : x; };
+  if (method === "POST" || method === "PATCH") {
+    const price = body.price != null ? toDec(body.price) : null;
+    if (price != null && !(price > 1)) throw new Error("Odds must be above 1.00, or American odds like -110 or +150.");
+    if (body.stake != null && !(body.stake > 0)) throw new Error("Stake must be more than $0.");
+  }
+  if (method === "POST") {
+    const d = await fileApi(`/api/matchup?game_id=${body.game_id}`);
+    const g = d.game, now = new Date().toISOString();
+    all.push({ id: Math.max(0, ...all.map((x) => x.id)) + 1, sport: d.sport, game_id: body.game_id, side: body.side, price: toDec(body.price),
+               stake: body.stake, note: (body.note || "").trim(), created_at: now, updated_at: now, home: g.home, away: g.away, start_time: g.start_time });
+    save(all); return all.at(-1);
+  }
+  if (method === "PATCH") {
+    all = all.map((x) => x.id !== id ? x : { ...x, ...Object.fromEntries(Object.entries(body).filter(([, v]) => v != null)),
+      price: body.price != null ? toDec(body.price) : x.price, note: (body.note ?? x.note).trim(), updated_at: new Date().toISOString() });
+    save(all); return all.find((x) => x.id === id);
+  }
+  if (method === "DELETE") { save(all.filter((x) => x.id !== id)); return { deleted: id }; }
+  const sport = url.searchParams.get("sport");
+  const idx = Object.fromEntries((await gameIndex(sport)).map((g) => [g.game_id, g]));
+  const rows = all.filter((b) => !sport || b.sport === sport).map((b) => {
+    const g = idx[b.game_id] || {}, r = { ...b, state: g.state, home_score: g.home_score, away_score: g.away_score,
+      late: b.created_at >= b.start_time, status: "pending", pnl: null, clv: null };
+    if (["FINAL", "OFF"].includes(g.state) && g.home_score != null && g.home_score !== g.away_score) {
+      const won = (g.home_score > g.away_score) === (b.side === "home");
+      r.status = won ? "won" : "lost"; r.pnl = Math.round((won ? b.stake * (b.price - 1) : -b.stake) * 100) / 100;
+    }
+    return r;
+  }).sort((a, b) => new Date(b.start_time) - new Date(a.start_time) || b.id - a.id);
+  const counted = rows.filter((r) => !r.late), done = counted.filter((r) => r.status !== "pending");
+  const staked = done.reduce((a, r) => a + r.stake, 0), pnl = done.reduce((a, r) => a + r.pnl, 0);
+  return { rows, summary: { bets: counted.length, settled: done.length, pending: counted.length - done.length, late: rows.length - counted.length,
+    wins: done.filter((r) => r.status === "won").length, staked, pnl, roi: staked ? pnl / staked : null, avg_clv: null } };
+}
+
+function staticChrome() {
+  if (!STATIC) return;
+  const when = new Date(STATIC.exported_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const bar = document.createElement("div");
+  bar.className = "demo-bar";
+  bar.innerHTML = `<p><b>Demo snapshot</b> from ${esc(when)}. Odds and predictions are frozen, and your paper bets save in this browser.
+    <a href="${esc(STATIC.repo)}#run-it">Run it yourself</a> for live data.</p>`;
+  $(".topbar").after(bar);
+  ["#refresh-btn", "#train-btn"].forEach((id) => $(id) && ($(id).style.display = "none"));
 }
 
 let toastTimer;
@@ -215,6 +337,7 @@ async function loadStatus() {
       if (!s.sports.some((x) => x.key === state.sport)) state.sport = s.default_sport;
       renderLeagues();
     }
+    if (STATIC) { $("#status").innerHTML = `<span class="dot"></span>Snapshot ${new Date(STATIC.exported_at).toLocaleDateString([], { month: "short", day: "numeric" })}`; return; }
     const fresh = s.last_refresh && Date.now() - new Date(s.last_refresh) < 30 * 6e4;
     $("#status").innerHTML = `<span class="dot ${fresh ? "live" : ""}"></span>${s.last_refresh ? `Odds ${ago(s.last_refresh)}` : "No odds yet"}`;
     $("#status").title = `${s.counts.games.toLocaleString()} games, ${s.counts.odds_snapshots.toLocaleString()} price snapshots, ${s.counts.player_games.toLocaleString()} player box scores`;
@@ -1330,6 +1453,7 @@ document.addEventListener("click", (e) => {
 
 // ---------------------------------------------------------------- start
 (async () => {
+  staticChrome();
   await loadStatus();
   setInterval(loadStatus, 60_000);
   syncPlaceholders();

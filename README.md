@@ -4,6 +4,8 @@
 
 No real money anywhere. It's paper trading only, a place to learn how betting markets actually work. The NHL works too, same engine.
 
+**[Try the demo](https://vishinoo.github.io/oddity/).** It's a frozen snapshot, so odds don't update, but you can search, open games and log paper bets (they save in your browser).
+
 ![Search any game: a search box over a faint court, then tonight's games as tiles with team logos and win chances](docs/images/home.png)
 
 ## What's in it
@@ -87,6 +89,7 @@ Every command takes `--sport nba` (the default) or `--sport nhl`.
 .venv/bin/python -m oddity train          # walk-forward backtest + new model version
 .venv/bin/python -m oddity refresh        # new results, odds snapshot, journal, settle
 .venv/bin/python -m oddity journal        # how the paper trading is going
+.venv/bin/python -m oddity export-site    # static snapshot for GitHub Pages (scripts/publish-site.sh pushes it)
 .venv/bin/python -m pytest                # tests
 ```
 
