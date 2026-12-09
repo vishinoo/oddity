@@ -15,7 +15,7 @@ else
   git worktree add -q --detach "$WT"
   git -C "$WT" checkout -q --orphan gh-pages
 fi
-git -C "$WT" rm -rq --ignore-unmatch . >/dev/null
+git -C "$WT" rm -rqf --ignore-unmatch . >/dev/null
 cp -R site/. "$WT"/
 git -C "$WT" add -A
 git -C "$WT" commit -qm "Demo snapshot $(date -u +%Y-%m-%dT%H:%MZ)" || echo "No changes to publish."
